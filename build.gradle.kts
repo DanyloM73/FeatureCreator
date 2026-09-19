@@ -23,6 +23,10 @@ application {
     mainClass = "com.danylom73.cli.MainKt"
 }
 
+tasks.named<JavaExec>("run") {
+    standardInput = System.`in`
+}
+
 tasks.test {
     useJUnitPlatform()
 }

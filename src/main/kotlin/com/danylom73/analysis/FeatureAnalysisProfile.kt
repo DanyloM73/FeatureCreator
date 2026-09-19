@@ -53,5 +53,6 @@ object AndroidKotlinProfile : FeatureAnalysisProfile {
         "Store" to "Store",
         "Model" to "Model",
         "View" to "View",
+        "Mapper" to "Mapper",
     )
 }
