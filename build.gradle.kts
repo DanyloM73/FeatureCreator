@@ -20,7 +20,7 @@ kotlin {
 }
 
 application {
-    mainClass = "com.danylom73.MainKt"
+    mainClass = "com.danylom73.cli.MainKt"
 }
 
 tasks.test {

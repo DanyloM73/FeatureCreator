@@ -1,4 +1,4 @@
-package com.danylom73.analysis
+package com.danylom73.model
 
 import java.nio.file.Path
 

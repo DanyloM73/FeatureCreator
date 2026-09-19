@@ -1,5 +1,9 @@
-package com.danylom73.analysis
+package com.danylom73.discovery
 
+import com.danylom73.analysis.AndroidKotlinProfile
+import com.danylom73.analysis.FeatureAnalysisProfile
+import com.danylom73.model.FeatureFile
+import com.danylom73.model.ReferenceFeatureStructure
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS

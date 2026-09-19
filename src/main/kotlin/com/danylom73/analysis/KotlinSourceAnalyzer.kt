@@ -1,5 +1,7 @@
 package com.danylom73.analysis
 
+import com.danylom73.model.SourceDeclaration
+import com.danylom73.model.SourceFileStructure
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer

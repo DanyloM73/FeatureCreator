@@ -1,7 +1,6 @@
-package com.danylom73
+package com.danylom73.cli
 
-import com.danylom73.analysis.FeatureScanner
-import com.danylom73.analysis.StructureReport
+import com.danylom73.discovery.FeatureScanner
 import java.io.IOException
 import java.nio.file.InvalidPathException
 import java.nio.file.Path

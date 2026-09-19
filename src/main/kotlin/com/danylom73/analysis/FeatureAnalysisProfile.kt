@@ -1,5 +1,6 @@
 package com.danylom73.analysis
 
+import com.danylom73.model.SourceFileStructure
 import java.nio.file.Path
 
 interface FeatureAnalysisProfile {

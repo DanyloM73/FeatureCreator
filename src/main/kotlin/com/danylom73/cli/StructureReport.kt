@@ -1,4 +1,8 @@
-package com.danylom73.analysis
+package com.danylom73.cli
+
+import com.danylom73.model.FeatureFile
+import com.danylom73.model.ReferenceFeatureStructure
+import com.danylom73.model.SourceDeclaration
 
 object StructureReport {
     fun render(structure: ReferenceFeatureStructure): String = buildString {
