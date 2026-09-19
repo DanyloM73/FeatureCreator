@@ -1,5 +1,6 @@
 plugins {
     kotlin("jvm") version "2.4.10"
+    application
 }
 
 group = "com.danylom73"
@@ -10,11 +11,16 @@ repositories {
 }
 
 dependencies {
+    implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.10")
     testImplementation(kotlin("test"))
 }
 
 kotlin {
     jvmToolchain(23)
+}
+
+application {
+    mainClass = "com.danylom73.MainKt"
 }
 
 tasks.test {
