@@ -6,7 +6,6 @@ import com.danylom73.model.PreviewFile
 import com.danylom73.model.SourceDeclaration
 import java.nio.file.Path
 
-/** Resolves a pattern for a proposed name without creating files. */
 class FeaturePreviewBuilder {
     fun build(pattern: FeaturePattern, proposedName: String): FeaturePreview {
         val name = proposedName.trim()
@@ -15,11 +14,10 @@ class FeaturePreviewBuilder {
         }
 
         val forms = name.split(WORD_BOUNDARY).map(String::lowercase)
-        val pascal = name
         val camel = forms.first() + forms.drop(1).joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
         val snake = forms.joinToString("_")
         val replacements = mapOf(
-            "{FeatureName}" to pascal,
+            "{FeatureName}" to name,
             "{featureName}" to camel,
             "{feature_name}" to snake,
             "{feature-name}" to forms.joinToString("-"),

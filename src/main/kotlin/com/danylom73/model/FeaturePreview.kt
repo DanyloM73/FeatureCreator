@@ -2,7 +2,6 @@ package com.danylom73.model
 
 import java.nio.file.Path
 
-/** The selected pattern with placeholders filled for one proposed feature name. */
 data class FeaturePreview(
     val name: String,
     val directory: String,

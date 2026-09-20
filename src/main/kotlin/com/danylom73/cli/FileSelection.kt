@@ -3,7 +3,6 @@ package com.danylom73.cli
 import com.danylom73.model.ReferenceFeatureStructure
 import java.nio.file.Path
 
-/** Resolves displayed file numbers or relative paths into a stable selection. */
 object FileSelection {
     private val RANGE = Regex("(\\d+)\\s*-\\s*(\\d+)")
 

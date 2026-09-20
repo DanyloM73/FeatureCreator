@@ -96,17 +96,17 @@ private class FeatureNameTemplate(referenceName: String) {
             if (quoted?.get(match.range.first) == true) return@replace match.value
             val before = text.getOrNull(match.range.first - 1)
             val after = text.getOrNull(match.range.last + 1)
-            when {
-                match.value == pascal -> "{FeatureName}"
-                match.value == upperSnake -> "{FEATURE_NAME}"
-                match.value == camel && (camel == snake || camel == kebab) -> when {
+            when (match.value) {
+                pascal -> "{FeatureName}"
+                upperSnake -> "{FEATURE_NAME}"
+                camel if (camel == snake || camel == kebab) -> when {
                     before == '_' || after == '_' -> "{feature_name}"
                     before == '-' || after == '-' -> "{feature-name}"
                     else -> "{featureName}"
                 }
-                match.value == snake -> "{feature_name}"
-                match.value == kebab -> "{feature-name}"
-                match.value == camel -> "{featureName}"
+                snake -> "{feature_name}"
+                kebab -> "{feature-name}"
+                camel -> "{featureName}"
                 else -> match.value
             }
         }
