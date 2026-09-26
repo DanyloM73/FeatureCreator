@@ -1,7 +1,7 @@
-package com.danylom73.cli
+package com.danylom73.adapter.cli.report
 
-import com.danylom73.model.FeatureFile
-import com.danylom73.model.ReferenceFeatureStructure
+import com.danylom73.domain.model.FeatureFile
+import com.danylom73.domain.model.ReferenceFeatureStructure
 
 object StructureReport {
     fun render(structure: ReferenceFeatureStructure): String = buildString {
@@ -9,14 +9,12 @@ object StructureReport {
         appendLine("REFERENCE FEATURE  ${structure.name}")
         appendLine("Project   ${structure.projectRoot}")
         appendLine("Location  ${structure.projectRoot.relativize(structure.featureRoot)}")
-        appendLine("Files     ${files.size} ${fileWord(files.size)} · ${summarizeLanguages(files)}")
+        appendLine("Files     ${files.size} ${if (files.size == 1) "file" else "files"} · ${summarizeLanguages(files)}")
         appendLine("Roles     ${summarizeRoles(files)}")
-
         appendLine()
         appendLine("FILE TREE")
         appendLine("─────────")
         appendTree(structure)
-
         appendLine()
         appendLine("FILE DETAILS")
         appendLine("────────────")
@@ -38,14 +36,10 @@ object StructureReport {
                 file.syntaxErrors.forEach { appendLine("     • $it") }
             }
         }
-
-        appendLine()
-        append("Roles come from the analysis profile. Source syntax is parsed without resolving project dependencies.")
     }
 
     private fun summarizeLanguages(files: List<FeatureFile>): String =
-        files.groupingBy { it.language }.eachCount().entries
-            .sortedBy { it.key }
+        files.groupingBy { it.language }.eachCount().entries.sortedBy { it.key }
             .joinToString(" · ") { "${it.value} ${it.key}" }
 
     private fun summarizeRoles(files: List<FeatureFile>): String =
@@ -58,8 +52,7 @@ object StructureReport {
         for (file in structure.files) {
             var current = root
             for (part in file.relativePath) {
-                val name = part.toString()
-                current = current.children.getOrPut(name) { TreeNode(name) }
+                current = current.children.getOrPut(part.toString()) { TreeNode(part.toString()) }
             }
             current.file = file
         }
@@ -74,18 +67,11 @@ object StructureReport {
         children.forEachIndexed { index, child ->
             val last = index == children.lastIndex
             val marker = if (last) "└── " else "├── "
-            val label = if (child.file == null) {
-                "${child.name}/"
-            } else {
-                val role = child.file?.role?.let { "  · $it" }.orEmpty()
-                child.name + role
-            }
+            val label = if (child.file == null) "${child.name}/" else child.name + child.file?.role?.let { "  · $it" }.orEmpty()
             appendLine("$prefix$marker$label")
             appendChildren(child, prefix + if (last) "    " else "│   ")
         }
     }
-
-    private fun fileWord(count: Int) = if (count == 1) "file" else "files"
 
     private class TreeNode(val name: String) {
         val children = mutableMapOf<String, TreeNode>()

@@ -1,9 +1,10 @@
-package com.danylom73.discovery
+package com.danylom73.adapter.analysis.kotlin
 
-import com.danylom73.analysis.AndroidKotlinProfile
-import com.danylom73.analysis.FeatureAnalysisProfile
-import com.danylom73.model.FeatureFile
-import com.danylom73.model.ReferenceFeatureStructure
+import com.danylom73.domain.model.FeatureFile
+import com.danylom73.domain.model.ReferenceFeatureStructure
+import com.danylom73.domain.port.FeatureAnalysisProfile
+import com.danylom73.domain.port.FeatureDiscovery
+import com.danylom73.domain.port.FeatureDiscoveryRequest
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -11,8 +12,12 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
-class FeatureScanner(private val profile: FeatureAnalysisProfile = AndroidKotlinProfile) {
-    fun analyze(projectPath: Path, featuresPath: Path, featureName: String): ReferenceFeatureStructure {
+class KotlinFeatureDiscovery(
+    private val profile: FeatureAnalysisProfile = AndroidKotlinProfile,
+) : FeatureDiscovery {
+    override fun discover(request: FeatureDiscoveryRequest): ReferenceFeatureStructure {
+        val projectPath = request.projectPath
+        val featuresPath = request.featuresPath
         require(Files.isDirectory(projectPath)) { "project directory not found: $projectPath" }
         val projectRoot = projectPath.toRealPath()
         val candidate = if (featuresPath.isAbsolute) featuresPath else projectRoot.resolve(featuresPath)
@@ -22,7 +27,7 @@ class FeatureScanner(private val profile: FeatureAnalysisProfile = AndroidKotlin
             "features directory must be inside the project: $featuresRoot"
         }
 
-        val requestedName = featureName.trim()
+        val requestedName = request.featureName.trim()
         require(requestedName.isNotEmpty() && requestedName !in setOf(".", "..") &&
             '/' !in requestedName && '\\' !in requestedName) {
             "feature name must be a single directory name"
@@ -77,13 +82,15 @@ class FeatureScanner(private val profile: FeatureAnalysisProfile = AndroidKotlin
         return profile.createAnalyzer().use { analyzer ->
             paths.sorted().map { path ->
                 val relativePath = featureRoot.relativize(path)
-                val source = analyzer.analyze(path.fileName.toString(), Files.readString(path))
+                val content = Files.readString(path)
+                val source = analyzer.analyze(path.fileName.toString(), content)
                 FeatureFile(
                     relativePath = relativePath,
                     language = profile.language,
                     sizeBytes = Files.size(path),
                     packageName = source.packageName,
                     role = profile.roleOf(relativePath),
+                    sourceContent = content,
                     imports = source.imports,
                     declarations = source.declarations,
                     syntaxErrors = source.syntaxErrors,
@@ -92,8 +99,7 @@ class FeatureScanner(private val profile: FeatureAnalysisProfile = AndroidKotlin
         }
     }
 
-    private fun isIgnored(name: String): Boolean =
-        name.startsWith('.') || name in IGNORED_DIRECTORIES
+    private fun isIgnored(name: String): Boolean = name.startsWith('.') || name in IGNORED_DIRECTORIES
 
     private companion object {
         val IGNORED_DIRECTORIES = setOf("build", "test", "androidTest", "generated")

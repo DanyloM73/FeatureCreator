@@ -12,6 +12,8 @@ repositories {
 
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.10")
+    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.22.2")
+    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.22.2")
     testImplementation(kotlin("test"))
 }
 
@@ -20,7 +22,7 @@ kotlin {
 }
 
 application {
-    mainClass = "com.danylom73.cli.MainKt"
+    mainClass = "com.danylom73.adapter.cli.MainKt"
 }
 
 tasks.named<JavaExec>("run") {

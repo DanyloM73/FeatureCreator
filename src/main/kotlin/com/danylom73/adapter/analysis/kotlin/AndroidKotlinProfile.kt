@@ -1,20 +1,8 @@
-package com.danylom73.analysis
+package com.danylom73.adapter.analysis.kotlin
 
-import com.danylom73.model.SourceFileStructure
+import com.danylom73.domain.port.FeatureAnalysisProfile
+import com.danylom73.domain.port.SourceAnalyzer
 import java.nio.file.Path
-
-interface FeatureAnalysisProfile {
-    val language: String
-    val sourceExtensions: Set<String>
-
-    fun includes(relativePath: Path): Boolean
-    fun roleOf(relativePath: Path): String?
-    fun createAnalyzer(): SourceAnalyzer
-}
-
-interface SourceAnalyzer : AutoCloseable {
-    fun analyze(fileName: String, source: String): SourceFileStructure
-}
 
 object AndroidKotlinProfile : FeatureAnalysisProfile {
     override val language = "Kotlin"

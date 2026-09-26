@@ -1,6 +1,6 @@
-package com.danylom73.cli
+package com.danylom73.adapter.cli
 
-import com.danylom73.model.ReferenceFeatureStructure
+import com.danylom73.domain.model.ReferenceFeatureStructure
 import java.nio.file.Path
 
 object FileSelection {

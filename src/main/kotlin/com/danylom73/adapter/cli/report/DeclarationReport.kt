@@ -1,6 +1,6 @@
-package com.danylom73.cli
+package com.danylom73.adapter.cli.report
 
-import com.danylom73.model.SourceDeclaration
+import com.danylom73.domain.model.SourceDeclaration
 
 internal fun StringBuilder.appendDeclaration(declaration: SourceDeclaration, depth: Int) {
     val indent = "  ".repeat(depth)

@@ -1,14 +1,15 @@
-package com.danylom73.analysis
+package com.danylom73.adapter.analysis.kotlin
 
-import com.danylom73.model.SourceDeclaration
-import com.danylom73.model.SourceFileStructure
+import com.danylom73.domain.model.SourceDeclaration
+import com.danylom73.domain.model.SourceFileStructure
+import com.danylom73.domain.port.SourceAnalyzer
+import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
 import org.jetbrains.kotlin.com.intellij.psi.PsiErrorElement
 import org.jetbrains.kotlin.com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.config.CompilerConfiguration
-import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtClassOrObject

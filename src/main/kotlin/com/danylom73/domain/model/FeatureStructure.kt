@@ -1,4 +1,4 @@
-package com.danylom73.model
+package com.danylom73.domain.model
 
 import java.nio.file.Path
 
@@ -22,6 +22,7 @@ data class FeatureFile(
     val sizeBytes: Long,
     val packageName: String?,
     val role: String?,
+    val sourceContent: String,
     val imports: List<String> = emptyList(),
     val declarations: List<SourceDeclaration> = emptyList(),
     val syntaxErrors: List<String> = emptyList(),
