@@ -15,6 +15,7 @@ object FileSelection {
     }.trimEnd()
 
     fun resolve(structure: ReferenceFeatureStructure, input: String): List<Path> {
+        if (input.trim() == "all") return structure.files.map { it.relativePath }
         val tokens = input.split(',').map(String::trim)
         require(tokens.isNotEmpty() && tokens.all(String::isNotEmpty)) {
             "select one or more files by number or relative path"

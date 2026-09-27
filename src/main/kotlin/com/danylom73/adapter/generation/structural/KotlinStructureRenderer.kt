@@ -63,6 +63,8 @@ class KotlinStructureRenderer {
                 append(if (value.mutable == true) "var " else "val ")
                 append("${value.name}: ${value.type}")
                 value.initializer?.let { append(" = $it") }
+                value.delegate?.let { append(" by $it") }
+                value.setterVisibility?.let { append("\n    $it set") }
             }
             "typealias" -> append("typealias ${value.name}${value.typeParameters.orEmpty()} = ${value.type}")
             "enum-entry" -> append(value.name)

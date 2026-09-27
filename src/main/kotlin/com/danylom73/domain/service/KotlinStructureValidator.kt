@@ -29,7 +29,7 @@ class KotlinStructureValidator {
                 "$at: unsupported modifiers for ${value.kind}: ${value.modifiers}"
             }
             value.annotations.forEach { require(it.startsWith('@')) { "$at: annotations must start with @" } }
-            listOf(value.typeParameters, value.receiverType, value.returns, value.type, value.initializer)
+            listOf(value.typeParameters, value.receiverType, value.returns, value.type, value.initializer, value.delegate)
                 .filterNotNull().forEach { require(it.isNotBlank()) { "$at: code fields must not be blank" } }
             require(value.supertypes.none { it.isBlank() }) { "$at.supertypes must not contain blank entries" }
 
@@ -44,8 +44,8 @@ class KotlinStructureValidator {
                 "$at: parameters, receiverType, returns and body are only valid on functions"
             }
             require(value.type == null || value.kind in setOf("property", "typealias")) { "$at: type requires property or typealias" }
-            require(value.kind == "property" || (value.mutable == null && value.initializer == null)) {
-                "$at: mutable and initializer are only valid on properties"
+            require(value.kind == "property" || (value.mutable == null && value.initializer == null && value.delegate == null && value.setterVisibility == null)) {
+                "$at: mutable, initializer, delegate and setterVisibility are only valid on properties"
             }
             if (resolved || !value.name.contains("{{")) {
                 require(seen.add(declarationKey(value))) { "$at: duplicate declaration" }
@@ -83,14 +83,18 @@ class KotlinStructureValidator {
                 }
                 "property" -> {
                     require(value.type != null) { "$at: property requires explicit type" }
+                    require(value.initializer == null || value.delegate == null) { "$at: choose initializer or delegate" }
+                    visibility(value.setterVisibility, "$at.setterVisibility")
+                    require(value.setterVisibility == null || value.mutable == true) { "$at: setterVisibility requires a mutable property" }
                     val abstract = "abstract" in value.modifiers
                     if (abstract) require(parent?.kind in setOf("class", "interface")) { "$at: abstract property requires a class or interface" }
-                    require(value.initializer != null || abstract || parent?.kind == "interface") {
+                    require(value.initializer != null || value.delegate != null || abstract || parent?.kind == "interface") {
                         "$at: concrete property requires initializer"
                     }
                     require(value.initializer == null || (!abstract && parent?.kind != "interface")) {
                         "$at: abstract/interface property cannot have an initializer"
                     }
+                    require(value.delegate == null || (!abstract && parent?.kind != "interface")) { "$at: abstract/interface property cannot have a delegate" }
                 }
                 "typealias" -> require(value.type != null) { "$at: typealias requires type" }
                 "enum-entry" -> {

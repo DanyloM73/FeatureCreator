@@ -23,6 +23,8 @@ data class KotlinDeclarationSpec(
     val type: String? = null,
     val mutable: Boolean? = null,
     val initializer: String? = null,
+    val delegate: String? = null,
+    val setterVisibility: String? = null,
 )
 
 data class KotlinParameterSpec(
@@ -67,6 +69,7 @@ fun KotlinFileSpec.mapCode(location: String, transform: (String, String) -> Stri
         },
         type = value.type?.let { transform(it, "$at.type") },
         initializer = value.initializer?.let { transform(it, "$at.initializer") },
+        delegate = value.delegate?.let { transform(it, "$at.delegate") },
     )
 
     return copy(

@@ -32,6 +32,8 @@ class KotlinSourceAnalyzer : SourceAnalyzer {
     )
     private val psiFactory = KtPsiFactory(environment.project)
 
+    internal fun parse(fileName: String, source: String) = psiFactory.createFile(fileName, source)
+
     override fun analyze(fileName: String, source: String): SourceFileStructure {
         val file = psiFactory.createFile(fileName, source)
         return SourceFileStructure(

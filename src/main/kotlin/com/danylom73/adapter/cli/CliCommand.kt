@@ -12,6 +12,8 @@ sealed interface CliCommand {
         val output: Path,
     ) : CliCommand
 
+    data class Extract(val source: Analyze, val report: Path?) : CliCommand
+
     data class Validate(val spec: Path) : CliCommand
 
     data class Generate(
@@ -28,6 +30,7 @@ object CliCommandParser {
         return try {
             when (args.first()) {
                 "analyze" -> parseAnalyze(args.drop(1))
+                "extract" -> parseExtract(args.drop(1))
                 "validate" -> parseValidate(args.drop(1))
                 "generate" -> parseGenerate(args.drop(1))
                 else -> throw IllegalArgumentException("unknown command: ${args.first()}")
@@ -57,6 +60,21 @@ object CliCommandParser {
         val values = mutableMapOf<String, String>()
         readOptions(args, setOf("--spec")) { option, value -> putOnce(values, option, value) }
         return CliCommand.Validate(Path.of(values.required("--spec")))
+    }
+
+    private fun parseExtract(args: List<String>): CliCommand.Extract {
+        var report: Path? = null
+        val common = mutableListOf<String>()
+        readOptions(args, setOf("--project", "--features", "--feature", "--select", "--out", "--report")) { option, value ->
+            if (option == "--report") {
+                require(report == null) { "duplicate option: --report" }
+                report = Path.of(value)
+            } else common.addAll(listOf(option, value))
+        }
+        val source = parseAnalyze(common).let { command ->
+            if ("--out" in common) command else command.copy(output = Path.of("${command.feature}.pattern.yaml"))
+        }
+        return CliCommand.Extract(source, report)
     }
 
     private fun parseGenerate(args: List<String>): CliCommand.Generate {
