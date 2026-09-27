@@ -4,14 +4,17 @@ import com.danylom73.domain.model.CURRENT_SPEC_VERSION
 import com.danylom73.domain.model.FEATURE_NAME_VARIABLE_TYPE
 import com.danylom73.domain.model.FEATURE_SPEC_KIND
 import com.danylom73.domain.model.FeatureSpec
+import com.danylom73.domain.model.LEGACY_SPEC_VERSION
 import com.danylom73.domain.model.STRING_VARIABLE_TYPE
+import com.danylom73.domain.model.mapCode
+import java.nio.file.Path
 
 class FeatureSpecValidator(
     private val templates: FeatureTemplateEngine = FeatureTemplateEngine(),
 ) {
     fun validate(spec: FeatureSpec) {
-        require(spec.version == CURRENT_SPEC_VERSION) {
-            "unsupported feature spec version ${spec.version}; supported version is $CURRENT_SPEC_VERSION"
+        require(spec.version in setOf(LEGACY_SPEC_VERSION, CURRENT_SPEC_VERSION)) {
+            "unsupported feature spec version ${spec.version}; supported versions are $LEGACY_SPEC_VERSION and $CURRENT_SPEC_VERSION"
         }
         require(spec.kind == FEATURE_SPEC_KIND) { "unsupported feature spec kind '${spec.kind}'" }
         require(spec.source.name.isNotBlank()) { "source.name must not be blank" }
@@ -33,13 +36,34 @@ class FeatureSpecValidator(
             file.sourcePath?.let { validateRelativePath(it, "$location.sourcePath") }
             validateRelativePath(file.path, "$location.path")
             templates.validate(file.path, spec.variables, "$location.path")
-            templates.validate(file.content, spec.variables, "$location.content")
+            if (spec.version == LEGACY_SPEC_VERSION) {
+                require(file.content != null && file.structure == null) {
+                    "$location: version 1 requires content and does not accept structure"
+                }
+                templates.validate(file.content, spec.variables, "$location.content")
+            } else {
+                require(file.structure != null && file.content == null) {
+                    "$location: version 2 requires structure and does not accept content"
+                }
+                require(file.language == "kotlin") { "$location.language must be kotlin for version 2" }
+                require("{{" in file.path || file.path.endsWith(".kt")) { "$location.path must name a .kt file for version 2" }
+                val checkedStructure = file.structure.mapCode("$location.structure") { text, at ->
+                    templates.validate(text, spec.variables, at)
+                    text
+                }
+                KotlinStructureValidator().validate(checkedStructure, "$location.structure", resolved = false)
+            }
         }
         val duplicatePaths = spec.files.groupingBy { it.path }.eachCount().filterValues { it > 1 }.keys
         require(duplicatePaths.isEmpty()) { "duplicate file paths: ${duplicatePaths.joinToString()}" }
     }
 
     private fun validateRelativePath(value: String, location: String, singleSegment: Boolean = false) {
+        try {
+            Path.of(value)
+        } catch (error: java.nio.file.InvalidPathException) {
+            throw IllegalArgumentException("$location is an invalid path", error)
+        }
         require(!value.startsWith('/') && !value.startsWith('\\') && !WINDOWS_ROOT.containsMatchIn(value)) {
             "$location must be a relative path"
         }

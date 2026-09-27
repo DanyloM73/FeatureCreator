@@ -11,6 +11,9 @@ object GenerationReport {
         appendLine()
         plan.files.forEachIndexed { index, file ->
             appendLine("${index + 1}. ${plan.rootDirectory}/${file.path}  · ${file.language} · ${file.role ?: "Unclassified"}")
+            appendLine()
+            appendLine(file.content.trimEnd())
+            appendLine()
         }
     }.trimEnd()
 }

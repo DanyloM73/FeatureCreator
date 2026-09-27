@@ -3,6 +3,7 @@ package com.danylom73.adapter.generation.template
 import com.danylom73.domain.model.FeatureSpec
 import com.danylom73.domain.model.GeneratedFile
 import com.danylom73.domain.model.GenerationPlan
+import com.danylom73.domain.model.LEGACY_SPEC_VERSION
 import com.danylom73.domain.port.FeatureGenerator
 import com.danylom73.domain.service.FeatureSpecValidator
 import com.danylom73.domain.service.FeatureTemplateEngine
@@ -15,6 +16,7 @@ class TemplateFeatureGenerator(
 ) : FeatureGenerator {
     override fun generate(spec: FeatureSpec, variables: Map<String, String>): GenerationPlan {
         validator.validate(spec)
+        require(spec.version == LEGACY_SPEC_VERSION) { "template generator requires version $LEGACY_SPEC_VERSION" }
         templates.validateValues(spec.variables, variables)
 
         val rootDirectory = templates.resolve(spec.output.root, spec.variables, variables, "output.root")
@@ -28,7 +30,7 @@ class TemplateFeatureGenerator(
                 path = path,
                 language = file.language,
                 role = file.role,
-                content = templates.resolve(file.content, spec.variables, variables, "files[$index].content"),
+                content = templates.resolve(requireNotNull(file.content), spec.variables, variables, "files[$index].content"),
             )
         }
         val duplicatePaths = files.groupingBy { it.path }.eachCount().filterValues { it > 1 }.keys

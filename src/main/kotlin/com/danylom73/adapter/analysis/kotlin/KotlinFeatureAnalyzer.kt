@@ -1,6 +1,6 @@
 package com.danylom73.adapter.analysis.kotlin
 
-import com.danylom73.domain.model.CURRENT_SPEC_VERSION
+import com.danylom73.domain.model.LEGACY_SPEC_VERSION
 import com.danylom73.domain.model.FEATURE_NAME_VARIABLE_TYPE
 import com.danylom73.domain.model.FEATURE_SPEC_KIND
 import com.danylom73.domain.model.FeatureOutput
@@ -33,7 +33,7 @@ class KotlinFeatureAnalyzer(
 
         val names = ReferenceNameTemplate(structure.name)
         val spec = FeatureSpec(
-            version = CURRENT_SPEC_VERSION,
+            version = LEGACY_SPEC_VERSION,
             kind = FEATURE_SPEC_KIND,
             source = FeatureSpecSource(structure.name),
             variables = linkedMapOf(

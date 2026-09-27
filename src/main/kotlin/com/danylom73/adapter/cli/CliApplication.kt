@@ -46,7 +46,8 @@ class CliApplication(
         output.parent?.let(Files::createDirectories)
         Files.writeString(output, analysis.serialize(spec), CREATE_NEW)
         terminal.println()
-        terminal.println("Feature spec written to $output")
+        terminal.println("Legacy v1 spec written to $output (copies source code with name substitution).")
+        terminal.println("For a minimal skeleton, use a manually authored v2 structure spec; see examples/minimal.feature.yaml.")
     }
 
     private fun validate(command: CliCommand.Validate) {
