@@ -10,7 +10,7 @@ object GenerationReport {
         plan.variables.forEach { (name, value) -> appendLine("$name  $value") }
         appendLine()
         plan.files.forEachIndexed { index, file ->
-            appendLine("${index + 1}. ${plan.rootDirectory}/${file.path}  · ${file.language} · ${file.role ?: "Unclassified"}")
+            appendLine("${index + 1}. ${plan.rootDirectory}/${file.path}")
             appendLine()
             appendLine(file.content.trimEnd())
             appendLine()

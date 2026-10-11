@@ -28,10 +28,6 @@ application {
     mainClass = "com.danylom73.adapter.cli.MainKt"
 }
 
-tasks.named<JavaExec>("run") {
-    standardInput = System.`in`
-}
-
 tasks.test {
     useJUnitPlatform()
     providers.gradleProperty("referenceCorpus").orNull?.let { systemProperty("featurecreator.referenceCorpus", it) }

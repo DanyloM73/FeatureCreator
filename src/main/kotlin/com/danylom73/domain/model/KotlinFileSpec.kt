@@ -8,12 +8,14 @@ data class KotlinFileSpec(
 
 data class KotlinDeclarationSpec(
     val kind: String,
-    val name: String,
+    val name: String = "",
     val visibility: String? = null,
     val modifiers: List<String> = emptyList(),
     val annotations: List<String> = emptyList(),
     val typeParameters: String? = null,
     val constructor: List<KotlinParameterSpec>? = null,
+    val constructorAnnotations: List<String> = emptyList(),
+    val constructorVisibility: String? = null,
     val supertypes: List<String> = emptyList(),
     val members: List<KotlinDeclarationSpec> = emptyList(),
     val parameters: List<KotlinParameterSpec>? = null,
@@ -24,7 +26,9 @@ data class KotlinDeclarationSpec(
     val mutable: Boolean? = null,
     val initializer: String? = null,
     val delegate: String? = null,
+    val getter: String? = null,
     val setterVisibility: String? = null,
+    val arguments: String? = null,
 )
 
 data class KotlinParameterSpec(
@@ -41,6 +45,7 @@ data class KotlinFunctionBody(
     val empty: Boolean? = null,
     val `return`: String? = null,
     val code: String? = null,
+    val slot: Boolean? = null,
 )
 
 fun KotlinFileSpec.mapCode(location: String, transform: (String, String) -> String): KotlinFileSpec {
@@ -56,6 +61,7 @@ fun KotlinFileSpec.mapCode(location: String, transform: (String, String) -> Stri
         annotations = value.annotations.mapIndexed { i, it -> transform(it, "$at.annotations[$i]") },
         typeParameters = value.typeParameters?.let { transform(it, "$at.typeParameters") },
         constructor = value.constructor?.mapIndexed { i, it -> parameter(it, "$at.constructor[$i]") },
+        constructorAnnotations = value.constructorAnnotations.mapIndexed { i, it -> transform(it, "$at.constructorAnnotations[$i]") },
         supertypes = value.supertypes.mapIndexed { i, it -> transform(it, "$at.supertypes[$i]") },
         members = value.members.mapIndexed { i, it -> declaration(it, "$at.members[$i]") },
         parameters = value.parameters?.mapIndexed { i, it -> parameter(it, "$at.parameters[$i]") },
@@ -70,6 +76,8 @@ fun KotlinFileSpec.mapCode(location: String, transform: (String, String) -> Stri
         type = value.type?.let { transform(it, "$at.type") },
         initializer = value.initializer?.let { transform(it, "$at.initializer") },
         delegate = value.delegate?.let { transform(it, "$at.delegate") },
+        getter = value.getter?.let { transform(it, "$at.getter") },
+        arguments = value.arguments?.let { transform(it, "$at.arguments") },
     )
 
     return copy(

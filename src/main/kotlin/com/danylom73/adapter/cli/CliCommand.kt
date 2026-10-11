@@ -1,35 +1,39 @@
 package com.danylom73.adapter.cli
 
+import com.danylom73.domain.model.DEFAULT_MIN_SUPPORT
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 sealed interface CliCommand {
-    data class Analyze(
+    data class Extract(
         val project: Path,
-        val features: Path,
-        val feature: String,
-        val selections: List<String>,
+        val features: String,
+        val include: List<String>,
+        val exclude: List<String>,
+        val depth: Int?,
+        val minSupport: Double,
         val output: Path,
+        val report: Path?,
     ) : CliCommand
-
-    data class Extract(val source: Analyze, val report: Path?) : CliCommand
 
     data class Validate(val spec: Path) : CliCommand
 
     data class Generate(
         val spec: Path,
         val variables: Map<String, String>,
+        val packageName: String?,
         val output: Path?,
         val write: Boolean,
     ) : CliCommand
 }
 
 object CliCommandParser {
+    const val DEFAULT_TEMPLATE = "feature.template.yaml"
+
     fun parse(args: Array<String>): CliCommand {
         require(args.isNotEmpty()) { "missing command" }
         return try {
             when (args.first()) {
-                "analyze" -> parseAnalyze(args.drop(1))
                 "extract" -> parseExtract(args.drop(1))
                 "validate" -> parseValidate(args.drop(1))
                 "generate" -> parseGenerate(args.drop(1))
@@ -40,100 +44,74 @@ object CliCommandParser {
         }
     }
 
-    private fun parseAnalyze(args: List<String>): CliCommand.Analyze {
-        val values = mutableMapOf<String, String>()
-        val selections = mutableListOf<String>()
-        readOptions(args, setOf("--project", "--features", "--feature", "--select", "--out")) { option, value ->
-            if (option == "--select") selections += value else putOnce(values, option, value)
-        }
-        val feature = values.required("--feature")
-        return CliCommand.Analyze(
-            project = Path.of(values.required("--project")),
-            features = Path.of(values.required("--features")),
-            feature = feature,
-            selections = selections,
-            output = Path.of(values["--out"] ?: "$feature.feature.yaml"),
+    private fun parseExtract(args: List<String>): CliCommand.Extract {
+        val options = Options.read(args, values = setOf("--project", "--features", "--feature", "--exclude", "--depth", "--min-support", "--out", "--report"),
+            repeatable = setOf("--feature", "--exclude"))
+        val depth = options.single("--depth")?.let { value -> value.toIntOrNull()?.takeIf { it >= 1 } ?: throw IllegalArgumentException("--depth must be a positive number") }
+        val minSupport = options.single("--min-support")?.let { value ->
+            value.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 } ?: throw IllegalArgumentException("--min-support must be a number in (0, 1]")
+        } ?: DEFAULT_MIN_SUPPORT
+        return CliCommand.Extract(
+            project = Path.of(options.required("--project")),
+            features = options.required("--features"),
+            include = options.list("--feature"),
+            exclude = options.list("--exclude"),
+            depth = depth,
+            minSupport = minSupport,
+            output = Path.of(options.single("--out") ?: DEFAULT_TEMPLATE),
+            report = options.single("--report")?.let(Path::of),
         )
     }
 
     private fun parseValidate(args: List<String>): CliCommand.Validate {
-        val values = mutableMapOf<String, String>()
-        readOptions(args, setOf("--spec")) { option, value -> putOnce(values, option, value) }
-        return CliCommand.Validate(Path.of(values.required("--spec")))
-    }
-
-    private fun parseExtract(args: List<String>): CliCommand.Extract {
-        var report: Path? = null
-        val common = mutableListOf<String>()
-        readOptions(args, setOf("--project", "--features", "--feature", "--select", "--out", "--report")) { option, value ->
-            if (option == "--report") {
-                require(report == null) { "duplicate option: --report" }
-                report = Path.of(value)
-            } else common.addAll(listOf(option, value))
-        }
-        val source = parseAnalyze(common).let { command ->
-            if ("--out" in common) command else command.copy(output = Path.of("${command.feature}.pattern.yaml"))
-        }
-        return CliCommand.Extract(source, report)
+        val options = Options.read(args, values = setOf("--spec"))
+        return CliCommand.Validate(Path.of(options.required("--spec")))
     }
 
     private fun parseGenerate(args: List<String>): CliCommand.Generate {
-        val values = mutableMapOf<String, String>()
-        val variableValues = linkedMapOf<String, String>()
-        var write = false
-        var index = 0
-        while (index < args.size) {
-            val option = args[index]
-            if (option == "--write") {
-                require(!write) { "duplicate option: --write" }
-                write = true
-                index++
-                continue
-            }
-            require(option in setOf("--spec", "--set", "--name", "--output")) { "unknown option: $option" }
-            require(index + 1 < args.size && !args[index + 1].startsWith("--")) { "option $option requires a value" }
-            val value = args[index + 1]
-            when (option) {
-                "--set" -> {
-                    val separator = value.indexOf('=')
-                    require(separator > 0) { "--set value must have the form name=value" }
-                    putOnce(variableValues, value.substring(0, separator), value.substring(separator + 1))
-                }
-                "--name" -> putOnce(variableValues, "featureName", value)
-                else -> putOnce(values, option, value)
-            }
-            index += 2
+        val options = Options.read(args, values = setOf("--spec", "--set", "--name", "--package", "--output"), repeatable = setOf("--set"), flags = setOf("--write"))
+        val variables = linkedMapOf<String, String>()
+        options.repeated("--set").forEach { value ->
+            val separator = value.indexOf('=')
+            require(separator > 0) { "--set value must have the form name=value" }
+            require(variables.put(value.substring(0, separator), value.substring(separator + 1)) == null) { "duplicate variable: ${value.substring(0, separator)}" }
         }
-        val output = values["--output"]?.let(Path::of)
+        options.single("--name")?.let { name ->
+            require(variables.put("featureName", name) == null) { "duplicate variable: featureName" }
+        }
+        val output = options.single("--output")?.let(Path::of)
+        val write = "--write" in options.flags
         require(!write || output != null) { "--output is required with --write" }
-        return CliCommand.Generate(
-            spec = Path.of(values.required("--spec")),
-            variables = variableValues,
-            output = output,
-            write = write,
-        )
+        return CliCommand.Generate(Path.of(options.required("--spec")), variables, options.single("--package"), output, write)
     }
 
-    private inline fun readOptions(
-        args: List<String>,
-        allowed: Set<String>,
-        consume: (String, String) -> Unit,
-    ) {
-        var index = 0
-        while (index < args.size) {
-            val option = args[index]
-            require(option in allowed) { "unknown option: $option" }
-            require(index + 1 < args.size && !args[index + 1].startsWith("--")) { "option $option requires a value" }
-            consume(option, args[index + 1])
-            index += 2
+    private class Options(private val values: Map<String, List<String>>, val flags: Set<String>) {
+        fun single(name: String): String? = values[name]?.single()
+        fun required(name: String): String = single(name) ?: throw IllegalArgumentException("missing $name")
+        fun repeated(name: String): List<String> = values[name].orEmpty()
+        fun list(name: String): List<String> = repeated(name).flatMap { it.split(',') }.map(String::trim).filter(String::isNotEmpty)
+
+        companion object {
+            fun read(args: List<String>, values: Set<String>, repeatable: Set<String> = emptySet(), flags: Set<String> = emptySet()): Options {
+                val result = mutableMapOf<String, MutableList<String>>()
+                val seenFlags = mutableSetOf<String>()
+                var index = 0
+                while (index < args.size) {
+                    val option = args[index]
+                    if (option in flags) {
+                        require(seenFlags.add(option)) { "duplicate option: $option" }
+                        index++
+                        continue
+                    }
+                    require(option in values) { "unknown option: $option" }
+                    require(index + 1 < args.size && !args[index + 1].startsWith("--")) { "option $option requires a value" }
+                    val list = result.getOrPut(option) { mutableListOf() }
+                    require(list.isEmpty() || option in repeatable) { "duplicate option: $option" }
+                    list += args[index + 1]
+                    index += 2
+                }
+                return Options(result, seenFlags)
+            }
         }
     }
-
-    private fun putOnce(values: MutableMap<String, String>, key: String, value: String) {
-        require(key !in values) { "duplicate option or variable: $key" }
-        values[key] = value
-    }
-
-    private fun Map<String, String>.required(key: String): String =
-        this[key] ?: throw IllegalArgumentException("missing $key")
 }

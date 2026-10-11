@@ -8,8 +8,6 @@ data class GenerationPlan(
 
 data class GeneratedFile(
     val path: String,
-    val language: String,
-    val role: String?,
     val content: String,
 )
 

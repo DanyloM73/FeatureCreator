@@ -2,6 +2,7 @@ package com.danylom73.domain.service
 
 import com.danylom73.domain.model.FEATURE_NAME_VARIABLE_TYPE
 import com.danylom73.domain.model.FeatureVariable
+import com.danylom73.domain.model.PACKAGE_VARIABLE_TYPE
 import com.danylom73.domain.model.STRING_VARIABLE_TYPE
 
 class FeatureTemplateEngine {
@@ -39,6 +40,7 @@ class FeatureTemplateEngine {
                 FEATURE_NAME_VARIABLE_TYPE -> require(FEATURE_NAME.matches(value)) {
                     "variable '$name' must be UpperCamelCase and contain only letters and digits"
                 }
+                PACKAGE_VARIABLE_TYPE -> require(PACKAGE.matches(value)) { "variable '$name' must be a Kotlin package name" }
                 STRING_VARIABLE_TYPE -> Unit
             }
         }
@@ -60,8 +62,9 @@ class FeatureTemplateEngine {
 
     private fun validateTransform(reference: TemplateReference, variable: FeatureVariable, location: String) {
         val supported = when (variable.type) {
-            FEATURE_NAME_VARIABLE_TYPE -> FEATURE_NAME_TRANSFORMS
-            STRING_VARIABLE_TYPE -> STRING_TRANSFORMS
+            FEATURE_NAME_VARIABLE_TYPE -> FeatureNameForms.TRANSFORMS
+            PACKAGE_VARIABLE_TYPE -> PLAIN_TRANSFORMS
+            STRING_VARIABLE_TYPE -> PLAIN_TRANSFORMS
             else -> throw IllegalArgumentException("unsupported variable type '${variable.type}' in $location")
         }
         require(reference.transform in supported) {
@@ -71,36 +74,38 @@ class FeatureTemplateEngine {
     }
 
     private fun transform(value: String, variable: FeatureVariable, transform: String?): String = when (variable.type) {
-        FEATURE_NAME_VARIABLE_TYPE -> {
-            val forms = FeatureNameForms(value)
-            when (transform) {
-                "pascal" -> forms.pascal
-                "camel" -> forms.camel
-                "snake" -> forms.snake
-                "kebab" -> forms.kebab
-                "upperSnake" -> forms.upperSnake
-                else -> error("validated feature-name transform is missing")
-            }
-        }
-        STRING_VARIABLE_TYPE -> value
-        else -> error("validated variable type is unsupported")
+        FEATURE_NAME_VARIABLE_TYPE -> FeatureNameForms.of(value).getValue(requireNotNull(transform))
+        else -> value
     }
 
     private data class TemplateReference(val name: String, val transform: String?)
 
-    private data class FeatureNameForms(val pascal: String) {
-        private val words = pascal.split(WORD_BOUNDARY).map(String::lowercase)
-        val camel = words.first() + words.drop(1).joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
-        val snake = words.joinToString("_")
-        val kebab = words.joinToString("-")
-        val upperSnake = snake.uppercase()
-    }
-
     private companion object {
         val PLACEHOLDER = Regex("\\{\\{\\s*([A-Za-z][A-Za-z0-9]*)(?:\\.([A-Za-z][A-Za-z0-9]*))?\\s*}}")
         val FEATURE_NAME = Regex("[A-Z][A-Za-z0-9]*")
-        val WORD_BOUNDARY = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
-        val FEATURE_NAME_TRANSFORMS = setOf("pascal", "camel", "snake", "kebab", "upperSnake")
-        val STRING_TRANSFORMS = setOf(null, "raw")
+        val PACKAGE = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")
+        val PLAIN_TRANSFORMS = setOf(null, "raw")
+    }
+}
+
+object FeatureNameForms {
+    val TRANSFORMS = setOf("pascal", "camel", "snake", "kebab", "upperSnake", "lower")
+
+    private val WORD_BOUNDARY = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+    fun words(pascal: String): List<String> = pascal.split(WORD_BOUNDARY).filter(String::isNotEmpty).map(String::lowercase)
+
+    fun of(pascal: String): Map<String, String> = fromWords(words(pascal))
+
+    fun fromWords(words: List<String>): Map<String, String> {
+        val capitalized = words.map { it.replaceFirstChar(Char::uppercaseChar) }
+        return mapOf(
+            "pascal" to capitalized.joinToString(""),
+            "camel" to words.first() + capitalized.drop(1).joinToString(""),
+            "snake" to words.joinToString("_"),
+            "kebab" to words.joinToString("-"),
+            "upperSnake" to words.joinToString("_").uppercase(),
+            "lower" to words.joinToString(""),
+        )
     }
 }

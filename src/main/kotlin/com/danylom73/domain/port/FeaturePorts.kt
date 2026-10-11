@@ -1,23 +1,27 @@
 package com.danylom73.domain.port
 
+import com.danylom73.domain.model.ExtractionOptions
 import com.danylom73.domain.model.FeatureSpec
 import com.danylom73.domain.model.GenerationPlan
-import com.danylom73.domain.model.ReferenceFeatureStructure
+import com.danylom73.domain.model.ReferenceSet
+import com.danylom73.domain.model.TemplateExtraction
 import com.danylom73.domain.model.WriteResult
 import java.nio.file.Path
 
-data class FeatureDiscoveryRequest(
+data class ReferenceRequest(
     val projectPath: Path,
-    val featuresPath: Path,
-    val featureName: String,
+    val featuresLocation: String,
+    val features: List<String> = emptyList(),
+    val exclude: List<String> = emptyList(),
+    val depth: Int? = null,
 )
 
-interface FeatureDiscovery {
-    fun discover(request: FeatureDiscoveryRequest): ReferenceFeatureStructure
+interface ReferenceDiscovery {
+    fun discover(request: ReferenceRequest): ReferenceSet
 }
 
-interface FeatureAnalyzer {
-    fun analyze(structure: ReferenceFeatureStructure, selectedPaths: Collection<Path>): FeatureSpec
+interface TemplateExtractor {
+    fun extract(references: ReferenceSet, options: ExtractionOptions): TemplateExtraction
 }
 
 interface FeatureSpecCodec {
