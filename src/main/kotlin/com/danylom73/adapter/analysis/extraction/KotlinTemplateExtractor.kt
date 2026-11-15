@@ -286,7 +286,12 @@ private class ExtractionRun(
             .filterValues { it != file.packageName }
             .map { (name, packageName) -> ImportCandidate("$packageName.$name", null, required) }
         val external = file.imports.filterNot { it.alias == null && it.name in owners }
-            .groupBy { it.name }.values.map { candidates -> candidates.maxBy { it.support } }
+            .groupBy { if (it.path.endsWith(".*")) it.path else it.name }.values
+            .flatMap { candidates ->
+                val best = candidates.maxBy { it.support }
+                if (best.alias == null && best.name.firstOrNull()?.isLowerCase() == true) candidates.filter { it === best || it.support >= required }
+                else listOf(best)
+            }
             .filter { candidate ->
                 when {
                     candidate.path.endsWith(".*") -> candidate.support >= required

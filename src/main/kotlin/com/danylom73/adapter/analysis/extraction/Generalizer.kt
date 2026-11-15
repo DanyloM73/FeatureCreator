@@ -87,11 +87,61 @@ internal class Generalizer(
             .mapNotNull { slot ->
                 val entry = text(slot.items.first()).display
                 if (slot.support < required) return@mapNotNull null.also { findings.add(FindingKind.DROPPED, at, "supertype $entry is present in ${slot.support} references") }
-                val choice = majority(slot.items) { text(it).key }
-                val chosen = choice?.let { value -> slot.items.first { text(it).key == value.value } }
-                if (chosen == null || !text(chosen).representable) null.also { findings.add(FindingKind.DROPPED, at, "supertype $entry is called with different arguments") }
-                else text(chosen).display
+                majority(slot.items) { text(it).key }?.let { choice ->
+                    val chosen = slot.items.first { text(it).key == choice.value }
+                    if (text(chosen).representable) return@mapNotNull text(chosen).display
+                }
+                commonSupertype(slot.items, at)?.also {
+                    findings.add(FindingKind.WARNING, at, "supertype ${entry.substringBefore('<').substringBefore('(')} is written differently in the references; generalized to $it")
+                } ?: null.also { findings.add(FindingKind.DROPPED, at, "supertype $entry is called with different arguments") }
             }.toMutableList()
+    }
+
+    private fun commonSupertype(items: List<Inst<KtSuperTypeListEntry>>, at: String): String? {
+        if (items.count { it.value is KtDelegatedSuperTypeEntry } >= agree(items.size)) return null
+        val type = commonType(items.mapNotNull { item -> item.value.typeReference?.let { Inst(item.feature, it) } }) ?: return null
+        val calls = items.mapNotNull { item -> (item.value as? KtSuperTypeCallEntry)?.let { Inst(item.feature, it) } }
+        if (calls.size < agree(items.size)) return type
+        val arguments = superArguments(calls, at) ?: return null
+        return CodeRenderer.render(CallCode(null, "", type, "", true, arguments, emptyList()))
+    }
+
+    private fun commonType(types: List<Inst<KtTypeReference>>): String? {
+        val users = types.mapNotNull { item -> (item.value.typeElement as? KtUserType)?.let { Inst(item.feature, it) } }
+        if (users.isEmpty() || users.size < agree(types.size)) return null
+        val arity = majority(users) { it.value.typeArguments.size }?.value ?: return null
+        val withArity = users.filter { it.value.typeArguments.size == arity }
+        val base = text(withArity.first()).display.substringBefore('<').trim()
+        if (arity == 0) return base
+        val arguments = (0 until arity).map { index ->
+            val options = withArity.map { text(Inst(it.feature, it.value.typeArguments[index])) }.filter { it.representable }.groupBy { it.key }.values
+            val best = options.maxWithOrNull(compareBy<List<NormalizedText>> { it.size }.thenBy { if (CodeText.hasMarker(CodeText.lexable(it.first().display))) 1 else 0 })
+                ?: return null
+            best.first().display
+        }
+        return "$base<${arguments.joinToString(", ")}>"
+    }
+
+    private fun superArguments(calls: List<Inst<KtSuperTypeCallEntry>>, at: String): MutableList<Argument>? {
+        val count = majority(calls) { call -> call.value.valueArguments.count { !it.isNamed() } }?.value ?: return null
+        val members = calls.filter { call -> call.value.valueArguments.count { !it.isNamed() } == count }
+        val arguments = mutableListOf<Argument>()
+        for (index in 0 until count) {
+            val values = members.map { member ->
+                Inst(member.feature, member.value.valueArguments.filterNot { it.isNamed() }[index].getArgumentExpression() ?: return null)
+            }
+            arguments += Argument(null, expression(values, at) ?: return null, false)
+        }
+        val named = members.map { member ->
+            member.value.valueArguments.filter { it.isNamed() }.associate { argument ->
+                normalizers[member.feature].identifier(argument.getArgumentName()!!.asName.asString()) to argument.getArgumentExpression()
+            }
+        }
+        named.flatMap { it.keys }.distinct().forEach { name ->
+            val values = members.indices.mapNotNull { m -> named[m][name]?.let { Inst(members[m].feature, it) } }
+            if (values.size >= agree(members.size)) expression(values, at)?.let { arguments += Argument(name, it, false) }
+        }
+        return arguments
     }
 
     private fun enumEntry(items: List<Inst<KtEnumEntry>>, at: String): TemplateDeclaration? {
@@ -222,6 +272,11 @@ internal class Generalizer(
             } else {
                 null
             }
+            val fallback = if (default == null && withDefault.isNotEmpty() && withDefault.size < agree(items.size)) {
+                mostCommonText(withDefault.map { Inst(it.feature, it.value.defaultValue!!) })
+            } else {
+                null
+            }
             val property = if (constructor) mostCommon(items) { it.value.valOrVarKeyword?.text } else null
             val modifiers = (if (constructor) CONSTRUCTOR_PARAMETER_MODIFIERS else FUNCTION_PARAMETER_MODIFIERS)
                 .filter { token -> items.count { it.value.hasModifier(token) } >= agree(items.size) }.map { it.value }
@@ -230,6 +285,7 @@ internal class Generalizer(
                 visibility = if (property != null) mostCommon(items) { visibilityOf(it.value) } else null,
                 modifiers = modifiers,
                 annotations = presentTexts(items.map { Inst(it.feature, it.value.annotationEntries) }),
+                fallbackDefault = fallback,
             )
         }.toMutableList()
     }

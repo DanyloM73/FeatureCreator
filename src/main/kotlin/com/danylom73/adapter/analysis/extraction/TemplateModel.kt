@@ -42,6 +42,7 @@ internal class TemplateParameter(
     val visibility: String?,
     val modifiers: List<String>,
     val annotations: MutableList<String>,
+    var fallbackDefault: Code? = null,
 )
 
 internal class TemplateDeclaration(

@@ -7,25 +7,44 @@ internal class ReferenceIntegrity(
     private val memberNames: Set<String>,
     private val findings: Findings,
 ) {
+    private var restored = false
+
     fun apply(files: MutableList<TemplateFile>) {
         do {
             val known = knownNames(files)
             val signatures = signatures(files)
             var changed = false
-            files.forEach { file -> if (prune(file.declarations, Scope(known, signatures))) changed = true }
+            files.forEach { file -> if (prune(file.declarations, Scope(known, signatures, importedNames(file)))) changed = true }
+            if (restored) {
+                restored = false
+                changed = true
+            }
             files.removeAll { file ->
                 file.declarations.isEmpty().also { empty -> if (empty) findings.add(FindingKind.REMOVED_BY_REFERENCE, file.path, "nothing left in the file") }
             }
         } while (changed)
     }
 
-    private class Scope(val known: Set<String>, val signatures: Map<String, Set<String>>)
+    private class Signature(val location: String, val parameters: List<TemplateParameter>)
 
-    private fun prune(declarations: MutableList<TemplateDeclaration>, scope: Scope): Boolean {
+   private class Scope(
+        val known: Set<String>,
+        val signatures: Map<String, List<Signature>>,
+        val imported: Set<String>,
+        val locals: Set<String> = emptySet(),
+    ) {
+        fun with(names: Collection<String>): Scope = if (names.isEmpty()) this else Scope(known, signatures, imported, locals + names)
+    }
+
+    private fun importedNames(file: TemplateFile): Set<String> =
+        file.imports.filter { !it.path.endsWith(".*") && "{{" !in it.path }.map { CodeText.lexable(it.name) }.toSet()
+
+    private fun prune(declarations: MutableList<TemplateDeclaration>, outer: Scope): Boolean {
         var changed = false
         val iterator = declarations.listIterator()
         while (iterator.hasNext()) {
             val declaration = iterator.next()
+            val scope = outer.with((declaration.constructor.orEmpty() + declaration.parameters.orEmpty()).map { CodeText.lexable(it.name) })
             val header = listOfNotNull(declaration.typeParameters, declaration.receiverType, declaration.returns, declaration.type, declaration.arguments)
             val values = listOfNotNull(declaration.initializer, declaration.delegate, declaration.getter)
             val problem = header.firstNotNullOfOrNull { broken(it, scope) }
@@ -105,11 +124,13 @@ internal class ReferenceIntegrity(
         return changed
     }
 
-    private fun statements(statements: MutableList<Stmt>, location: String, scope: Scope): Boolean {
+    private fun statements(statements: MutableList<Stmt>, location: String, outer: Scope): Boolean {
         var changed = false
+        var visible = outer
         val iterator = statements.iterator()
         while (iterator.hasNext()) {
             val statement = iterator.next()
+            val scope = visible.with(statement.declares)
             val head = CodeRenderer.statement(statement, elideLambdas = true)
             val problem = broken(head, scope) ?: argumentProblem(statement.code, scope)
             if (problem != null) {
@@ -124,15 +145,17 @@ internal class ReferenceIntegrity(
                 if (filled && Hollow.isHollow(statement.code)) {
                     iterator.remove()
                     findings.add(FindingKind.REMOVED_BY_REFERENCE, location, "statement `${head.lineSequence().first().take(MAX_SNIPPET)}` has nothing left inside")
+                    continue
                 }
             }
+            visible = scope
         }
         return changed
     }
 
     private fun code(code: Code, location: String, scope: Scope): Boolean = when (code) {
         is TextCode -> false
-        is LambdaCode -> statements(code.statements, location, scope)
+        is LambdaCode -> statements(code.statements, location, scope.with(lambdaParameters(code.parameters)))
         is IfCode -> statements(code.then.statements, location, scope) or (code.otherwise?.let { statements(it.statements, location, scope) } ?: false)
         is WhenCode -> {
             var changed = false
@@ -153,7 +176,7 @@ internal class ReferenceIntegrity(
         }
         is CallCode -> {
             var changed = false
-            scope.signatures[CodeText.lexable(code.callee)]?.let { accepted ->
+            accepted(scope.signatures[CodeText.lexable(code.callee)])?.let { accepted ->
                 changed = code.arguments.removeIf { argument -> argument.name != null && CodeText.lexable(argument.name) !in accepted }
             }
             code.receiver?.let { changed = code(it, location, scope) || changed }
@@ -163,29 +186,60 @@ internal class ReferenceIntegrity(
         }
     }
 
+    private fun accepted(signatures: List<Signature>?): Set<String>? =
+        signatures?.flatMap { signature -> signature.parameters.map { CodeText.lexable(it.name) } }?.toSet()
+
     private fun argumentProblem(code: Code, scope: Scope): String? = when (code) {
         is CallCode -> {
-            val accepted = scope.signatures[CodeText.lexable(code.callee)]
+            val signatures = scope.signatures[CodeText.lexable(code.callee)]
+            val accepted = accepted(signatures)
             val positional = code.arguments.count { it.name == null }
-            if (accepted != null && positional > accepted.size) code.callee
-            else (listOfNotNull(code.receiver) + code.arguments.map { it.value }).firstNotNullOfOrNull { argumentProblem(it, scope) }
+            when {
+                accepted != null && positional > accepted.size -> code.callee
+                signatures?.size == 1 && !complete(code, signatures.single()) -> code.callee
+                else -> (listOfNotNull(code.receiver) + code.arguments.map { it.value }).firstNotNullOfOrNull { argumentProblem(it, scope) }
+            }
         }
         else -> null
+    }
+
+    private fun complete(call: CallCode, signature: Signature): Boolean {
+        val parameters = signature.parameters
+        if (parameters.any { "vararg" in it.modifiers } || call.arguments.any { it.spread }) return true
+        val positional = call.arguments.count { it.name == null }
+        val named = call.arguments.mapNotNull { argument -> argument.name?.let(CodeText::lexable) }.toSet()
+        val lastByTrailing = parameters.size - call.trailing.size
+        val missing = parameters.filterIndexed { index, parameter ->
+            parameter.default == null && index >= positional && index < lastByTrailing && CodeText.lexable(parameter.name) !in named
+        }
+        missing.forEach { parameter ->
+            val fallback = parameter.fallbackDefault ?: return false
+            parameter.default = fallback
+            parameter.fallbackDefault = null
+            restored = true
+            findings.add(FindingKind.WARNING, "${signature.location}(${parameter.name})",
+                "the template calls it without this argument; the default value some references use is kept")
+        }
+        return true
     }
 
     private fun removeBroken(texts: MutableList<String>, location: String, scope: Scope): Boolean =
         texts.removeIf { text -> broken(text, scope)?.also { report(location, it, "`$text`") } != null }
 
-    private fun broken(text: String, scope: Scope): String? = CodeText.references(text).firstOrNull { reference ->
-        val name = reference.name
-        when {
-            name in scope.known -> false
-            CodeText.hasMarker(name) -> !external(reference)
-            !reference.selector -> name in featureNames
-            else -> reference.receiver != null && name in memberNames &&
-                (reference.receiver in featureNames || CodeText.hasMarker(reference.receiver) || reference.receiver in setOf("it", "this"))
-        }
-    }?.name
+    private fun broken(text: String, scope: Scope): String? {
+        val bound = CodeText.bindings(text)
+        return CodeText.references(text).firstOrNull { reference ->
+            val name = reference.name
+            when {
+                name in scope.known || name in scope.locals || name in bound -> false
+                !reference.selector && name in scope.imported -> false
+                CodeText.hasMarker(name) -> !external(reference)
+                !reference.selector -> name in featureNames
+                else -> reference.receiver != null && name in memberNames &&
+                    (reference.receiver in featureNames || CodeText.hasMarker(reference.receiver) || reference.receiver in setOf("it", "this"))
+            }
+        }?.name
+    }
 
     private fun external(reference: CodeText.Reference): Boolean {
         val receiver = reference.receiver ?: return false
@@ -217,42 +271,17 @@ internal class ReferenceIntegrity(
 
     private fun knownNames(files: List<TemplateFile>): Set<String> {
         val names = mutableSetOf("Companion")
-        fun code(code: Code) {
-            when (code) {
-                is TextCode -> Unit
-                is CallCode -> {
-                    code.receiver?.let(::code)
-                    code.arguments.forEach { code(it.value) }
-                    code.trailing.forEach(::code)
-                }
-                is LambdaCode -> {
-                    names += lambdaParameters(code.parameters)
-                    code.statements.forEach { names += it.declares; code(it.code) }
-                }
-                is IfCode -> listOfNotNull(code.then, code.otherwise).forEach(::code)
-                is WhenCode -> code.entries.forEach { code(it.body) }
-            }
-        }
         fun declaration(declaration: TemplateDeclaration) {
             if (declaration.name.isNotEmpty()) names += CodeText.lexable(declaration.name)
-            (declaration.constructor.orEmpty() + declaration.parameters.orEmpty()).forEach { parameter ->
-                names += CodeText.lexable(parameter.name)
-                parameter.default?.let(::code)
-            }
-            listOfNotNull(declaration.initializer, declaration.delegate, declaration.getter).forEach(::code)
-            when (val body = declaration.body) {
-                is BlockBody -> body.statements.forEach { names += it.declares; code(it.code) }
-                is ExpressionBody -> code(body.code)
-                else -> Unit
-            }
+            declaration.constructor.orEmpty().filter { it.property != null }.forEach { names += CodeText.lexable(it.name) }
             declaration.members.forEach(::declaration)
         }
         files.forEach { file -> file.declarations.forEach(::declaration) }
         return names
     }
 
-    private fun signatures(files: List<TemplateFile>): Map<String, Set<String>> {
-        val signatures = mutableMapOf<String, MutableSet<String>>()
+    private fun signatures(files: List<TemplateFile>): Map<String, List<Signature>> {
+        val signatures = mutableMapOf<String, MutableList<Signature>>()
         fun declaration(declaration: TemplateDeclaration) {
             val name = CodeText.lexable(declaration.name)
             if (CodeText.hasMarker(name)) {
@@ -261,7 +290,7 @@ internal class ReferenceIntegrity(
                     "class" -> declaration.constructor ?: emptyList()
                     else -> null
                 }
-                parameters?.let { signatures.getOrPut(name) { mutableSetOf() } += it.map { parameter -> CodeText.lexable(parameter.name) } }
+                parameters?.let { signatures.getOrPut(name) { mutableListOf() } += Signature(declaration.location, it) }
             }
             declaration.members.forEach(::declaration)
         }

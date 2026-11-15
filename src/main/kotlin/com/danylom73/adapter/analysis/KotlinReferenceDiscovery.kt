@@ -22,7 +22,8 @@ class KotlinReferenceDiscovery : ReferenceDiscovery {
         require(featuresRoot.startsWith(projectRoot)) { "features location must be inside the project: $featuresRoot" }
         request.depth?.let { require(it >= 1) { "depth must be at least 1" } }
 
-        val candidates = request.depth?.let { directoriesAtDepth(featuresRoot, it) } ?: topmostSourceDirectories(featuresRoot)
+        val automatic = request.depth == null
+        val candidates = request.depth?.let { directoriesAtDepth(featuresRoot, it) } ?: splitNested(topmostSourceDirectories(featuresRoot))
         val selection = if (request.features.isEmpty()) FeatureSelection.AUTOMATIC else FeatureSelection.EXPLICIT
         val selected = if (selection == FeatureSelection.EXPLICIT) {
             request.features.map { resolveFeature(featuresRoot, it, candidates) }
@@ -30,14 +31,16 @@ class KotlinReferenceDiscovery : ReferenceDiscovery {
             candidates
         }
         val excluded = request.exclude.map { resolveFeature(featuresRoot, it, candidates) }.toSet()
-        val directories = selected.distinct().filterNot { it in excluded }
-        directories.forEach { directory ->
+        val directories = selected.distinct().filterNot { directory -> excluded.any { directory.startsWith(it) } }
+        val nestingAllowed = automatic && selection == FeatureSelection.AUTOMATIC
+        if (!nestingAllowed) directories.forEach { directory ->
             val nested = directories.firstOrNull { it != directory && directory.startsWith(it) }
             require(nested == null) { "feature ${id(featuresRoot, directory)} is inside feature ${id(featuresRoot, nested!!)}" }
         }
 
         val features = directories.map { directory ->
-            ReferenceFeature(id(featuresRoot, directory), directory, sources(directory))
+            val inner = directories.filter { it != directory && it.startsWith(directory) }
+            ReferenceFeature(id(featuresRoot, directory), directory, sources(directory, inner))
         }
         features.filter { it.files.isEmpty() }.takeIf { selection == FeatureSelection.EXPLICIT && it.isNotEmpty() }?.let { empty ->
             throw IllegalArgumentException("features without Kotlin sources: ${empty.joinToString { it.id }}")
@@ -91,6 +94,22 @@ class KotlinReferenceDiscovery : ReferenceDiscovery {
         return result
     }
 
+    private fun splitNested(candidates: List<Path>): List<Path> {
+        val layers = candidates.flatMap { subdirectories(it).map { child -> child.name } }
+            .groupingBy { it }.eachCount().filterValues { it >= 2 }.keys
+
+        fun featureLike(directory: Path) = hasSources(directory) && subdirectories(directory).any { it.name in layers }
+        fun containsFeatureLike(directory: Path): Boolean = featureLike(directory) || subdirectories(directory).any(::containsFeatureLike)
+        fun topmost(directory: Path) = if (hasSources(directory)) listOf(directory) else topmostSourceDirectories(directory)
+        fun split(directory: Path): List<Path> {
+            val groups = subdirectories(directory).filter { it.name !in layers && containsFeatureLike(it) }
+            return listOf(directory) + groups.flatMap(::topmost).flatMap(::split)
+        }
+        return candidates.flatMap(::split).sorted()
+    }
+
+    private fun hasSources(directory: Path) = children(directory).any { !it.isDirectory(NOFOLLOW_LINKS) && it.extension == "kt" }
+
     private fun directoriesAtDepth(root: Path, depth: Int): List<Path> {
         var level = listOf(root)
         repeat(depth) { level = level.flatMap(::subdirectories) }
@@ -110,10 +129,11 @@ class KotlinReferenceDiscovery : ReferenceDiscovery {
         )
     }
 
-    private fun sources(directory: Path): List<ReferenceSourceFile> = Files.walk(directory).use { paths ->
+    private fun sources(directory: Path, skip: List<Path> = emptyList()): List<ReferenceSourceFile> = Files.walk(directory).use { paths ->
         paths.filter { path ->
             path.extension == "kt" && Files.isRegularFile(path, NOFOLLOW_LINKS) &&
-                directory.relativize(path).parent?.none { ignored(it.toString()) } != false
+                directory.relativize(path).parent?.none { ignored(it.toString()) } != false &&
+                skip.none { path.startsWith(it) }
         }.sorted().toList()
     }.map { path ->
         ReferenceSourceFile(directory.relativize(path).joinToString("/"), Files.readString(path))

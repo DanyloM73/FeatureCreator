@@ -88,20 +88,46 @@ internal object CodeText {
     data class Reference(val name: String, val selector: Boolean, val receiver: String?, val qualified: String)
 
     fun references(text: String): List<Reference> {
-        val tokens = tokens(lexable(text)).filter { it.first != KtTokens.WHITE_SPACE && it.first !in KtTokens.COMMENTS }
+        val (tokens, spaced) = significant(text)
         return tokens.indices.mapNotNull { index ->
             val (type, token) = tokens[index]
-            if (type != KtTokens.IDENTIFIER) return@mapNotNull null
+            if (type != KtTokens.IDENTIFIER || role(tokens, spaced, index) != Role.REFERENCE) return@mapNotNull null
             val previous = tokens.getOrNull(index - 1)?.first
-            val next = tokens.getOrNull(index + 1)?.first
-            val declaration = previous in DECLARING || next == KtTokens.ARROW || next == KtTokens.AT ||
-                (next == KtTokens.EQ && previous in setOf(KtTokens.LPAR, KtTokens.COMMA)) ||
-                (next == KtTokens.COLON && previous in setOf(KtTokens.LPAR, KtTokens.COMMA, KtTokens.LBRACE))
-            if (declaration) return@mapNotNull null
             val selector = previous in SELECTORS && index >= 2
             val root = if (selector) receiverRoot(tokens, index - 2) else null
             val qualified = root?.let { tokens.subList(it, index + 1).joinToString("") { token -> token.second } } ?: token
             Reference(token.removeSurrounding("`"), selector, root?.let { tokens[it].second.removeSurrounding("`") }, qualified)
+        }
+    }
+
+    fun bindings(text: String): Set<String> {
+        val (tokens, spaced) = significant(text)
+        return tokens.indices
+            .filter { tokens[it].first == KtTokens.IDENTIFIER && role(tokens, spaced, it) == Role.BINDING }
+            .map { tokens[it].second.removeSurrounding("`") }
+            .toSet()
+    }
+
+    private enum class Role { REFERENCE, BINDING, OTHER }
+
+    private fun significant(text: String): Pair<List<Pair<IElementType, String>>, List<Boolean>> {
+        val all = tokens(lexable(text))
+        fun blank(type: IElementType?) = type == KtTokens.WHITE_SPACE || type in KtTokens.COMMENTS
+        val kept = all.indices.filterNot { blank(all[it].first) }
+        return kept.map { all[it] } to kept.map { blank(all.getOrNull(it + 1)?.first) }
+    }
+
+    private fun role(tokens: List<Pair<IElementType, String>>, spaced: List<Boolean>, index: Int): Role {
+        val previous = tokens.getOrNull(index - 1)?.first
+        val next = tokens.getOrNull(index + 1)?.first
+        return when {
+            previous == KtTokens.AT -> Role.REFERENCE
+            next == KtTokens.ARROW && previous == KtTokens.COLON -> Role.REFERENCE
+            previous in DECLARING || next == KtTokens.ARROW -> Role.BINDING
+            next == KtTokens.COLON && previous in PARAMETER_STARTS -> Role.BINDING
+            next == KtTokens.AT && !spaced[index] -> Role.OTHER
+            next == KtTokens.EQ && previous in ARGUMENT_STARTS -> Role.OTHER
+            else -> Role.REFERENCE
         }
     }
 
@@ -154,4 +180,6 @@ internal object CodeText {
 
     private val SELECTORS = setOf(KtTokens.DOT, KtTokens.SAFE_ACCESS, KtTokens.COLONCOLON)
     private val DECLARING = setOf(KtTokens.VAL_KEYWORD, KtTokens.VAR_KEYWORD, KtTokens.FUN_KEYWORD, KtTokens.CLASS_KEYWORD, KtTokens.OBJECT_KEYWORD)
+    private val PARAMETER_STARTS = setOf(KtTokens.LPAR, KtTokens.COMMA, KtTokens.LBRACE)
+    private val ARGUMENT_STARTS = setOf(KtTokens.LPAR, KtTokens.COMMA)
 }
