@@ -18,11 +18,7 @@ class CliApplication(
     private val terminal: CliTerminal,
 ) {
     fun run(args: Array<String>): Int = try {
-        when (val command = CliCommandParser.parse(args)) {
-            is CliCommand.Extract -> extract(command)
-            is CliCommand.Validate -> validate(command)
-            is CliCommand.Generate -> generate(command)
-        }
+        execute(CliCommandParser.parse(args))
     } catch (error: IllegalArgumentException) {
         terminal.error("Error: ${error.message}")
         terminal.error(USAGE)
@@ -30,6 +26,13 @@ class CliApplication(
     } catch (error: IOException) {
         terminal.error("I/O error: ${error.message}")
         1
+    }
+
+    private fun execute(command: CliCommand): Int = when (command) {
+        is CliCommand.Interactive -> InteractiveSession(extraction, generation, terminal, ::execute).run()
+        is CliCommand.Extract -> extract(command)
+        is CliCommand.Validate -> validate(command)
+        is CliCommand.Generate -> generate(command)
     }
 
     private fun extract(command: CliCommand.Extract): Int {
@@ -90,17 +93,18 @@ class CliApplication(
         return 0
     }
 
-    private fun packageOf(output: Path): String? {
-        val segments = output.toAbsolutePath().normalize().map(Path::toString)
-        val root = segments.indices.lastOrNull { segments[it] == "src" && segments.getOrNull(it + 2) in setOf("java", "kotlin") } ?: return null
-        return segments.drop(root + 3).takeIf { it.isNotEmpty() && it.all { segment -> IDENTIFIER.matches(segment) } }?.joinToString(".")
-    }
-
     companion object {
         private val IDENTIFIER = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
+        internal fun packageOf(output: Path): String? {
+            val segments = output.toAbsolutePath().normalize().map(Path::toString)
+            val root = segments.indices.lastOrNull { segments[it] == "src" && segments.getOrNull(it + 2) in setOf("java", "kotlin") } ?: return null
+            return segments.drop(root + 3).takeIf { it.isNotEmpty() && it.all { segment -> IDENTIFIER.matches(segment) } }?.joinToString(".")
+        }
+
         val USAGE = """
             Usage:
+              interactive  (also when no command is given)
               extract --project <path> --features <directory|package> [--feature <id>]... [--exclude <id>]...
                       [--depth <n>] [--min-support <0..1>] [--out <template.yaml>] [--report <report.txt>]
               validate --spec <template.yaml>

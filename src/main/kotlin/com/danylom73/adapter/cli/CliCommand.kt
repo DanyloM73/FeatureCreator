@@ -5,6 +5,8 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 sealed interface CliCommand {
+    data object Interactive : CliCommand
+
     data class Extract(
         val project: Path,
         val features: String,
@@ -31,9 +33,10 @@ object CliCommandParser {
     const val DEFAULT_TEMPLATE = "feature.template.yaml"
 
     fun parse(args: Array<String>): CliCommand {
-        require(args.isNotEmpty()) { "missing command" }
+        if (args.isEmpty()) return CliCommand.Interactive
         return try {
             when (args.first()) {
+                "interactive" -> CliCommand.Interactive.also { require(args.size == 1) { "interactive takes no options" } }
                 "extract" -> parseExtract(args.drop(1))
                 "validate" -> parseValidate(args.drop(1))
                 "generate" -> parseGenerate(args.drop(1))
@@ -44,20 +47,22 @@ object CliCommandParser {
         }
     }
 
+    fun depth(value: String): Int =
+        value.toIntOrNull()?.takeIf { it >= 1 } ?: throw IllegalArgumentException("--depth must be a positive number")
+
+    fun minSupport(value: String): Double =
+        value.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 } ?: throw IllegalArgumentException("--min-support must be a number in (0, 1]")
+
     private fun parseExtract(args: List<String>): CliCommand.Extract {
         val options = Options.read(args, values = setOf("--project", "--features", "--feature", "--exclude", "--depth", "--min-support", "--out", "--report"),
             repeatable = setOf("--feature", "--exclude"))
-        val depth = options.single("--depth")?.let { value -> value.toIntOrNull()?.takeIf { it >= 1 } ?: throw IllegalArgumentException("--depth must be a positive number") }
-        val minSupport = options.single("--min-support")?.let { value ->
-            value.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 } ?: throw IllegalArgumentException("--min-support must be a number in (0, 1]")
-        } ?: DEFAULT_MIN_SUPPORT
         return CliCommand.Extract(
             project = Path.of(options.required("--project")),
             features = options.required("--features"),
             include = options.list("--feature"),
             exclude = options.list("--exclude"),
-            depth = depth,
-            minSupport = minSupport,
+            depth = options.single("--depth")?.let(::depth),
+            minSupport = options.single("--min-support")?.let(::minSupport) ?: DEFAULT_MIN_SUPPORT,
             output = Path.of(options.single("--out") ?: DEFAULT_TEMPLATE),
             report = options.single("--report")?.let(Path::of),
         )
