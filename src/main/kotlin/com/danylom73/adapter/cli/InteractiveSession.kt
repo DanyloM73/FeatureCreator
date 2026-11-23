@@ -209,7 +209,6 @@ class InteractiveSession(
 
     private fun sameFile(path: Path): Path = path.toAbsolutePath().normalize()
 
-    /** No shell reads these answers, so quotes, escaped spaces (terminal drag and drop) and `~` are handled here. */
     private fun cleanPath(value: String): String {
         val unquoted = value.removeSurrounding("\"").removeSurrounding("'")
         val unescaped = if (File.separatorChar == '/' && unquoted == value) value.replace("\\ ", " ") else unquoted

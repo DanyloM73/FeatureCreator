@@ -9,15 +9,21 @@ import com.danylom73.domain.port.ReferenceDiscovery
 import com.danylom73.domain.port.ReferenceRequest
 import com.danylom73.domain.port.TemplateExtractor
 
-class TemplateExtractionUseCase(
+interface TemplateExtractionUseCase {
+    fun discover(request: ReferenceRequest): ReferenceSet
+    fun extract(references: ReferenceSet, options: ExtractionOptions): TemplateExtraction
+    fun serialize(spec: FeatureSpec): String
+}
+
+class DefaultTemplateExtractionUseCase(
     private val discovery: ReferenceDiscovery,
     private val extractor: TemplateExtractor,
     private val codec: FeatureSpecCodec,
-) {
-    fun discover(request: ReferenceRequest): ReferenceSet = discovery.discover(request)
+) : TemplateExtractionUseCase {
+    override fun discover(request: ReferenceRequest): ReferenceSet = discovery.discover(request)
 
-    fun extract(references: ReferenceSet, options: ExtractionOptions): TemplateExtraction =
+    override fun extract(references: ReferenceSet, options: ExtractionOptions): TemplateExtraction =
         extractor.extract(references, options)
 
-    fun serialize(spec: FeatureSpec): String = codec.encode(spec)
+    override fun serialize(spec: FeatureSpec): String = codec.encode(spec)
 }
