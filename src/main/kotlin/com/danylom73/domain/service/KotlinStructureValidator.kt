@@ -23,9 +23,9 @@ class KotlinStructureValidator {
         values.forEachIndexed { index, value ->
             val at = "$location.declarations[$index] (${value.name.ifEmpty { value.kind }})"
             require(value.kind in MODIFIERS) { "$at: unsupported declaration kind '${value.kind}'" }
-            when {
-                value.kind == "init" -> require(value.name.isEmpty()) { "$at: init blocks have no name" }
-                value.kind == "object" && "companion" in value.modifiers && value.name.isEmpty() -> Unit
+            when (value.kind) {
+                "init" -> require(value.name.isEmpty()) { "$at: init blocks have no name" }
+                "object" if "companion" in value.modifiers && value.name.isEmpty() -> Unit
                 else -> name(value.name, "$at.name", resolved)
             }
             visibility(value.visibility, at)
