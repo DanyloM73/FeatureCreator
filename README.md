@@ -7,6 +7,7 @@ to them.**
 ![JDK](https://img.shields.io/badge/JDK-23%2B-007396?logo=openjdk&logoColor=white)
 ![Gradle](https://img.shields.io/badge/Gradle-9.6-02303A?logo=gradle&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 🇺🇦 [Українська версія](README.uk.md)
 
@@ -37,6 +38,7 @@ in the extraction report.
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
 - [Limitations](#limitations)
+- [License](#license)
 
 ---
 
@@ -620,3 +622,10 @@ overwritten and a failure never leaves a partially written feature.
 - The following constructs are reported as warnings and are not included in templates: secondary constructors, enum
   entries with bodies, properties with custom setter bodies, and getters with block bodies.
 - A generated feature is always created in a new directory. Adding files to an existing feature is not supported.
+
+## License
+
+FeatureCreator is distributed under the MIT License. The full text is in the [LICENSE](LICENSE) file.
+
+The release archive also contains third-party libraries, including the Kotlin compiler, kotlinx.coroutines, Jackson
+and SnakeYAML. They are distributed under their own licenses, which for all of them is the Apache License 2.0.

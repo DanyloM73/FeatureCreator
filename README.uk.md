@@ -7,6 +7,7 @@
 ![JDK](https://img.shields.io/badge/JDK-23%2B-007396?logo=openjdk&logoColor=white)
 ![Gradle](https://img.shields.io/badge/Gradle-9.6-02303A?logo=gradle&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 🇬🇧 [English version](README.md)
 
@@ -37,6 +38,7 @@ FeatureCreator — консольний інструмент для Kotlin-пр�
 - [Архітектура](#архітектура)
 - [Технологічний стек](#технологічний-стек)
 - [Обмеження](#обмеження)
+- [Ліцензія](#ліцензія)
 
 ---
 
@@ -610,3 +612,10 @@ FeatureCreator/
 - Такі конструкції позначаються попередженнями й до шаблонів не включаються: вторинні конструктори, елементи enum із
   тілом, властивості з власним тілом сеттера та гетери з блочним тілом.
 - Згенерована фіча завжди створюється в новому каталозі. Додавання файлів до наявної фічі не підтримується.
+
+## Ліцензія
+
+FeatureCreator розповсюджується за ліцензією MIT. Повний текст наведено у файлі [LICENSE](LICENSE).
+
+Архів релізу також містить сторонні бібліотеки, зокрема компілятор Kotlin, kotlinx.coroutines, Jackson і SnakeYAML.
+Вони розповсюджуються за власними ліцензіями, і для всіх них це Apache License 2.0.
